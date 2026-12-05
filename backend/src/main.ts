@@ -10,6 +10,10 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
 
   app.use(helmet());
+  app.enableCors({
+    origin: config.get<string>('FRONTEND_URL', 'http://localhost:3001'),
+    credentials: true,
+  });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({
