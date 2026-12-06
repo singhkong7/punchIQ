@@ -10,6 +10,7 @@ const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/dashboard', label: 'Overview', icon: 'grid' },
   { href: '/academy', label: 'Academy', icon: 'book' },
   { href: '/ai-coach', label: 'AI Coach', icon: 'sparkles' },
+  { href: '/stance-lab', label: 'Stance Lab', icon: 'activity' },
   { href: '/progress', label: 'Progress', icon: 'chart' },
 ];
 
