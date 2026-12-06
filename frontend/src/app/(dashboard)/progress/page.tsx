@@ -1,14 +1,9 @@
 import type { Metadata } from 'next';
 import { PageHeading } from '@/components/shared/page-heading';
 import { Icon } from '@/components/ui/icon';
+import { RECENT_SESSIONS } from '@/constants';
 
 export const metadata: Metadata = { title: 'Progress' };
-
-const sessions = [
-  { day: 'MON', date: '02', title: 'Jab mechanics', details: 'Technique · 24 min', score: '8.4', color: 'lime' },
-  { day: 'SAT', date: '29', title: 'Footwork & angles', details: 'Movement · 32 min', score: '8.1', color: 'coral' },
-  { day: 'THU', date: '27', title: 'Heavy bag rounds', details: 'Conditioning · 35 min', score: '7.8', color: 'blue' },
-];
 
 export default function ProgressPage() {
   return (
@@ -29,7 +24,7 @@ export default function ProgressPage() {
         <div className="chart-foot"><span><span className="legend-dot" /> Training minutes</span><strong>178 <small>min total</small></strong></div>
       </section>
       <section className="panel sessions-panel"><div className="section-heading"><div><span className="eyebrow">RECENT WORK</span><h2>Session history</h2></div><span className="muted-label">LAST 3 SESSIONS</span></div>
-        <div className="session-list">{sessions.map((session) => <article className="session-row" key={session.title}><div className="session-date"><span>{session.day}</span><strong>{session.date}</strong></div><div className={`session-mark session-mark-${session.color}`}><Icon name="activity" size={18} /></div><div className="session-info"><h3>{session.title}</h3><span>{session.details}</span></div><div className="session-score"><span>SESSION SCORE</span><strong>{session.score}<small>/10</small></strong></div><Icon className="session-chevron" name="chevronRight" size={17} /></article>)}</div>
+        <div className="session-list">{RECENT_SESSIONS.map((session) => <article className="session-row" key={session.title}><div className="session-date"><span>{session.day}</span><strong>{session.date}</strong></div><div className={`session-mark session-mark-${session.color}`}><Icon name="activity" size={18} /></div><div className="session-info"><h3>{session.title}</h3><span>{session.details}</span></div><div className="session-score"><span>SESSION SCORE</span><strong>{session.score}<small>/10</small></strong></div><Icon className="session-chevron" name="chevronRight" size={17} /></article>)}</div>
       </section>
     </div>
   );

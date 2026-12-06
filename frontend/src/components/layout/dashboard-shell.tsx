@@ -4,15 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { BrandMark } from '@/components/ui/brand-mark';
-import { Icon, type IconName } from '@/components/ui/icon';
-
-const navItems: { href: string; label: string; icon: IconName }[] = [
-  { href: '/dashboard', label: 'Overview', icon: 'grid' },
-  { href: '/academy', label: 'Academy', icon: 'book' },
-  { href: '/ai-coach', label: 'AI Coach', icon: 'sparkles' },
-  { href: '/stance-lab', label: 'Stance Lab', icon: 'activity' },
-  { href: '/progress', label: 'Progress', icon: 'chart' },
-];
+import { Icon } from '@/components/ui/icon';
+import { DASHBOARD_NAV_ITEMS } from '@/constants';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -25,7 +18,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <div className="sidebar-brand"><BrandMark /></div>
         <span className="sidebar-label">YOUR TRAINING</span>
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {navItems.map((item) => {
+          {DASHBOARD_NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             return <Link aria-current={active ? 'page' : undefined} className={`nav-link${active ? ' nav-link-active' : ''}`} href={item.href} key={item.href} onClick={() => setMenuOpen(false)}><Icon name={item.icon} size={18} /><span>{item.label}</span>{item.label === 'AI Coach' && <span className="nav-new">NEW</span>}</Link>;
           })}
@@ -36,7 +29,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <div className="main-column">
-        <header className="topbar"><button aria-label={menuOpen ? 'Close menu' : 'Open menu'} className="mobile-menu-button" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <Icon name="x" /> : <Icon name="grid" />}</button><div className="breadcrumb"><span>My training</span><Icon name="chevronRight" size={14} /><strong>{navItems.find((item) => item.href === pathname)?.label ?? 'Profile'}</strong></div><div className="topbar-right"><span className="topbar-date">PUNCHIQ MEMBER</span><span className="topbar-divider" /><Link aria-label="Your profile" className="topbar-avatar" href="/profile">JD</Link></div></header>
+        <header className="topbar"><button aria-label={menuOpen ? 'Close menu' : 'Open menu'} className="mobile-menu-button" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <Icon name="x" /> : <Icon name="grid" />}</button>        <div className="breadcrumb"><span>My training</span><Icon name="chevronRight" size={14} /><strong>{DASHBOARD_NAV_ITEMS.find((item) => item.href === pathname)?.label ?? 'Profile'}</strong></div><div className="topbar-right"><span className="topbar-date">PUNCHIQ MEMBER</span><span className="topbar-divider" /><Link aria-label="Your profile" className="topbar-avatar" href="/profile">JD</Link></div></header>
         <main className="main-content">{children}</main>
         <footer className="app-footer"><span>© 2026 PunchIQ</span><span>Keep your guard up. Keep showing up.</span></footer>
       </div>

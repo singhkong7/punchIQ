@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
-
-const MAX_FILE_SIZE = 100 * 1024 * 1024;
-const MAX_VIDEO_DURATION = 120;
-const SAMPLE_INTERVAL_MS = 120;
-const MIN_LANDMARK_VISIBILITY = 0.5;
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+import {
+  ARM_LANDMARK_INDICES,
+  FRONTEND_CONFIG,
+  STANCE_ANALYZER_CONFIG,
+  type BoxingSide,
+} from '@/constants';
 
 type Analysis = {
   title: string;
@@ -17,7 +16,6 @@ type Analysis = {
   metrics: string[];
 };
 
-type BoxingSide = 'left' | 'right';
 type PunchType = 'JAB' | 'CROSS' | 'HOOK' | 'UPPERCUT' | 'UNKNOWN';
 
 type PunchEvent = {
@@ -27,13 +25,8 @@ type PunchEvent = {
   confidence: 'higher' | 'moderate';
 };
 
-const ARM_LANDMARKS: Record<BoxingSide, { shoulder: number; elbow: number; wrist: number }> = {
-  left: { shoulder: 11, elbow: 13, wrist: 15 },
-  right: { shoulder: 12, elbow: 14, wrist: 16 },
-};
-
 function isVisible(landmark: NormalizedLandmark | undefined) {
-  return landmark !== undefined && (landmark.visibility ?? 1) >= MIN_LANDMARK_VISIBILITY;
+  return landmark !== undefined && (landmark.visibility ?? 1) >= STANCE_ANALYZER_CONFIG.minLandmarkVisibility;
 }
 
 function distance3d(a: NormalizedLandmark, b: NormalizedLandmark) {
@@ -60,7 +53,7 @@ function classifyPosture(landmarks: NormalizedLandmark[]) {
 }
 
 function getHandSnapshot(landmarks: NormalizedLandmark[], side: BoxingSide) {
-  const { shoulder, elbow, wrist } = ARM_LANDMARKS[side];
+  const { shoulder, elbow, wrist } = ARM_LANDMARK_INDICES[side];
   if (![0, shoulder, elbow, wrist].every((index) => isVisible(landmarks[index]))) return null;
 
   const elbowAngle = getAngle(landmarks[shoulder], landmarks[elbow], landmarks[wrist]);
@@ -85,7 +78,7 @@ function getPunchEvents(
   const events: PunchEvent[] = [];
 
   for (const side of ['left', 'right'] as const) {
-    const { shoulder, elbow, wrist } = ARM_LANDMARKS[side];
+    const { shoulder, elbow, wrist } = ARM_LANDMARK_INDICES[side];
     const valid = observations.map(({ time, landmarks }) => {
       const shoulderPoint = landmarks[shoulder];
       const wristPoint = landmarks[wrist];
@@ -208,10 +201,14 @@ function getPunchEvents(
 }
 
 async function initializeModel(mode: 'IMAGE' | 'VIDEO') {
+  if (!FRONTEND_CONFIG.mediaPipeWasmUrl || !FRONTEND_CONFIG.mediaPipeModelUrl) {
+    throw new Error('MediaPipe URLs are not configured in the shared .env file.');
+  }
+
   const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const vision = await FilesetResolver.forVisionTasks(FRONTEND_CONFIG.mediaPipeWasmUrl);
   return PoseLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
+    baseOptions: { modelAssetPath: FRONTEND_CONFIG.mediaPipeModelUrl, delegate: 'CPU' },
     runningMode: mode,
     numPoses: 1,
   });
@@ -273,7 +270,7 @@ export function StanceAnalyzer() {
       setError('Choose an image or video file to get started.');
       return;
     }
-    if (nextFile.size > MAX_FILE_SIZE) {
+    if (nextFile.size > STANCE_ANALYZER_CONFIG.maxFileSizeBytes) {
       setFile(null);
       setError('This file is over 100 MB. Choose a smaller image or video.');
       return;
@@ -314,7 +311,7 @@ export function StanceAnalyzer() {
       setError('This video has no readable duration. Try another clip.');
       return;
     }
-    if (video.duration > MAX_VIDEO_DURATION) {
+    if (video.duration > STANCE_ANALYZER_CONFIG.maxVideoDurationSeconds) {
       setError('Choose a clip that is 2 minutes or shorter.');
       return;
     }
@@ -366,16 +363,16 @@ export function StanceAnalyzer() {
   async function analyzeVideo() {
     const video = videoRef.current;
     if (!video) throw new Error('The video preview is not ready yet.');
-    if (video.duration > MAX_VIDEO_DURATION) throw new Error('Choose a clip that is 2 minutes or shorter.');
+    if (video.duration > STANCE_ANALYZER_CONFIG.maxVideoDurationSeconds) throw new Error('Choose a clip that is 2 minutes or shorter.');
 
-    const total = Math.ceil((video.duration * 1000) / SAMPLE_INTERVAL_MS);
+    const total = Math.ceil((video.duration * 1000) / STANCE_ANALYZER_CONFIG.sampleIntervalMs);
     const observations: { time: number; landmarks: NormalizedLandmark[] }[] = [];
     const landmarker = await initializeModel('VIDEO');
 
     try {
       video.pause();
       for (let index = 0; index < total; index += 1) {
-        const time = Math.min((index * SAMPLE_INTERVAL_MS) / 1000, video.duration);
+        const time = Math.min((index * STANCE_ANALYZER_CONFIG.sampleIntervalMs) / 1000, video.duration);
         await seekTo(video, time);
         const result = landmarker.detectForVideo(video, Math.round(time * 1000));
         if (result.landmarks.length > 0) {
@@ -412,7 +409,7 @@ export function StanceAnalyzer() {
       title: detectedPunches > 0 ? `${detectedPunches} punch-like movement${detectedPunches === 1 ? '' : 's'} detected` : 'No confident punch detected',
       summary: `${punchSummary} Punch labels require several consecutive visible samples and a return toward the starting hand position; uncertain straight punches remain UNKNOWN when lead/rear stance cannot be inferred.`,
       metrics: [
-        `${observations.length} pose samples analyzed at about ${Math.round(1000 / SAMPLE_INTERVAL_MS)} frames per second`,
+        `${observations.length} pose samples analyzed at about ${Math.round(1000 / STANCE_ANALYZER_CONFIG.sampleIntervalMs)} frames per second`,
         `Jab ${punchCounts.JAB} · Cross ${punchCounts.CROSS} · Hook ${punchCounts.HOOK} · Uppercut ${punchCounts.UPPERCUT}`,
         `Unclassified punch-like sequences: ${punchCounts.UNKNOWN}`,
         `${events.filter((event) => event.confidence === 'higher').length} higher-confidence · ${events.filter((event) => event.confidence === 'moderate').length} moderate-confidence detections`,

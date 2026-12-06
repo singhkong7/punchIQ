@@ -1,15 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeading } from '@/components/shared/page-heading';
-import { Icon, type IconName } from '@/components/ui/icon';
+import { Icon } from '@/components/ui/icon';
+import { DASHBOARD_STATS } from '@/constants';
 
 export const metadata: Metadata = { title: 'Dashboard' };
-
-const stats: { label: string; value: string; detail: string; icon: IconName; tone: 'lime' | 'blue' | 'orange' }[] = [
-  { label: 'Training sessions', value: '12', detail: '+3 this week', icon: 'activity', tone: 'lime' },
-  { label: 'Training time', value: '8.5h', detail: 'This month', icon: 'clock', tone: 'blue' },
-  { label: 'Current streak', value: '6 days', detail: 'Your best: 12 days', icon: 'flame', tone: 'orange' },
-];
 
 export default function DashboardPage() {
   return (
@@ -33,7 +28,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="stats-grid" aria-label="Training statistics">
-        {stats.map((stat) => (
+        {DASHBOARD_STATS.map((stat) => (
           <article className="stat-card" key={stat.label}>
             <span className={`stat-icon icon-${stat.tone}`}><Icon name={stat.icon} size={19} /></span>
             <div className="stat-body"><span className="muted-label">{stat.label}</span><strong>{stat.value}</strong><span className="stat-detail">{stat.detail}</span></div>

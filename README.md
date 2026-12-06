@@ -11,6 +11,8 @@ NestJS API.
 Each project manages its own dependencies. Start each in a separate terminal:
 
 ```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Set the URL values in .env before starting the apps.
 cd backend
 npm install
 npm run start:dev
@@ -22,5 +24,9 @@ npm install
 npm run dev
 ```
 
-The frontend API base URL can be set in `frontend/.env.local`; see
-`frontend/.env.example`.
+Both applications load URL configuration from the root `.env`. The same
+configuration is used by the frontend and backend; see `.env.example` for the
+required variable names.
+
+`NEXT_PUBLIC_*` values are included in browser code and are visible to users.
+Use them only for public service URLs, never for credentials or private keys.

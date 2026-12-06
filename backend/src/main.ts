@@ -4,17 +4,22 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { BACKEND_CONFIG, BACKEND_MESSAGES } from './constants';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+  const frontendUrl = config.getOrThrow<string>(BACKEND_CONFIG.frontendUrlEnv);
+  if (!frontendUrl.trim()) {
+    throw new Error(BACKEND_MESSAGES.missingFrontendUrl);
+  }
 
   app.use(helmet());
   app.enableCors({
-    origin: config.get<string>('FRONTEND_URL', 'http://localhost:3001'),
+    origin: frontendUrl,
     credentials: true,
   });
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix(BACKEND_CONFIG.apiPrefix);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -24,16 +29,16 @@ async function bootstrap(): Promise<void> {
   );
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('PunchIQ API')
-    .setDescription('API for the PunchIQ boxing-coach application')
-    .setVersion('0.1.0')
+    .setTitle(BACKEND_CONFIG.swaggerTitle)
+    .setDescription(BACKEND_CONFIG.swaggerDescription)
+    .setVersion(BACKEND_CONFIG.swaggerVersion)
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, document);
+  SwaggerModule.setup(BACKEND_CONFIG.swaggerPath, app, document);
 
-  const port = Number(config.get('PORT', '3000'));
+  const port = Number(config.get(BACKEND_CONFIG.portEnv, String(BACKEND_CONFIG.defaultPort)));
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('PORT must be an integer between 1 and 65535');
+    throw new Error(BACKEND_MESSAGES.invalidPort);
   }
   await app.listen(port);
 }

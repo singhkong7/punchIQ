@@ -11,13 +11,14 @@ NestJS backend starter for the PunchIQ boxing-coach application.
 
 ```powershell
 cd backend
-Copy-Item .env.example .env
+if (-not (Test-Path ..\.env)) { Copy-Item ..\.env.example ..\.env }
+# Set FRONTEND_URL in the root .env file.
 npm install
 npm run start:dev
 ```
 
-The API listens on `http://localhost:3000` by default. Set `PORT` in `.env` to
-change the port.
+The API listens on port `3000` by default. Set `PORT` and `FRONTEND_URL` in the
+root `.env` file. This is the same environment file used by the frontend.
 
 ## Endpoints
 

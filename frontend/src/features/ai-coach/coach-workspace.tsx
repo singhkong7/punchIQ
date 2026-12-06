@@ -3,8 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { analysisService } from '@/services/analysis.service';
-
-const suggestions = ['How do I improve my jab?', 'Help me build a weekly routine', 'What should I focus on as a beginner?'];
+import { COACH_SUGGESTIONS } from '@/constants';
 
 export function CoachWorkspace() {
   const [question, setQuestion] = useState('');
@@ -34,7 +33,7 @@ export function CoachWorkspace() {
     <div className="coach-workspace-head"><span className="coach-avatar"><Icon name="sparkles" size={21} /></span><div><strong>Your AI coach</strong><span><span className="status-dot status-dot-live" /> Ready when you are</span></div><span className="coach-beta">PREVIEW</span></div>
     <div className="coach-conversation">
       <div className="coach-welcome"><div className="welcome-sparkle"><Icon name="sparkles" size={21} /></div><span className="eyebrow">LET’S WORK ON YOUR GAME</span><h2>What’s on your mind?</h2><p>Ask a boxing question, talk through a training goal, or get help planning your next session.</p></div>
-      <div className="prompt-suggestions">{suggestions.map((suggestion) => <button key={suggestion} onClick={() => setQuestion(suggestion)} type="button">{suggestion}<Icon name="arrowUpRight" size={14} /></button>)}</div>
+      <div className="prompt-suggestions">{COACH_SUGGESTIONS.map((suggestion) => <button key={suggestion} onClick={() => setQuestion(suggestion)} type="button">{suggestion}<Icon name="arrowUpRight" size={14} /></button>)}</div>
       {answer && <div className="coach-response"><span className="response-avatar"><Icon name="sparkles" size={16} /></span><div><span className="eyebrow">YOUR COACH</span><p>{answer}</p></div></div>}
       {error && <div className="form-error coach-error" role="alert"><Icon name="activity" size={17} />{error}</div>}
     </div>

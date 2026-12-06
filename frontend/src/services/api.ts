@@ -1,3 +1,5 @@
+import { API_MESSAGES, FRONTEND_CONFIG } from '@/constants';
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -8,12 +10,14 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/+$/, '');
-
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (!FRONTEND_CONFIG.apiBaseUrl) {
+    throw new ApiError(API_MESSAGES.missingApiUrl, 0);
+  }
+
   let response: Response;
   try {
     const headers = new Headers(options.headers);
@@ -21,13 +25,13 @@ export async function apiRequest<T>(
       headers.set('Content-Type', 'application/json');
     }
 
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(`${FRONTEND_CONFIG.apiBaseUrl}${path}`, {
       ...options,
       credentials: 'include',
       headers,
     });
   } catch {
-    throw new ApiError('Unable to reach the PunchIQ API. Check that the backend is running.', 0);
+    throw new ApiError(API_MESSAGES.connectionFailed, 0);
   }
 
   const responseText = await response.text();
@@ -36,10 +40,10 @@ export async function apiRequest<T>(
     try {
       body = JSON.parse(responseText);
     } catch {
-      throw new ApiError('The API returned an invalid response.', response.status);
+      throw new ApiError(API_MESSAGES.invalidResponse, response.status);
     }
   } else if (response.ok) {
-    throw new ApiError('The API returned an empty response.', response.status);
+    throw new ApiError(API_MESSAGES.emptyResponse, response.status);
   }
   if (!response.ok) {
     const message =
