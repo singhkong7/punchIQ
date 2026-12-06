@@ -5,7 +5,6 @@ import { Icon } from '@/components/ui/icon';
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import {
   ARM_LANDMARK_INDICES,
-  FRONTEND_CONFIG,
   STANCE_ANALYZER_CONFIG,
   type BoxingSide,
 } from '@/constants';
@@ -201,14 +200,34 @@ function getPunchEvents(
 }
 
 async function initializeModel(mode: 'IMAGE' | 'VIDEO') {
-  if (!FRONTEND_CONFIG.mediaPipeWasmUrl || !FRONTEND_CONFIG.mediaPipeModelUrl) {
-    throw new Error('MediaPipe URLs are not configured in the shared .env file.');
+  const configResponse = await fetch('/api/runtime-config', { cache: 'no-store' });
+  const configBody: unknown = await configResponse.json();
+  if (!configResponse.ok) {
+    const message = typeof configBody === 'object'
+      && configBody !== null
+      && 'message' in configBody
+      && typeof configBody.message === 'string'
+      ? configBody.message
+      : 'Unable to load MediaPipe configuration.';
+    throw new Error(message);
   }
 
+  if (
+    typeof configBody !== 'object'
+    || configBody === null
+    || !('mediaPipeWasmUrl' in configBody)
+    || typeof configBody.mediaPipeWasmUrl !== 'string'
+    || !('mediaPipeModelUrl' in configBody)
+    || typeof configBody.mediaPipeModelUrl !== 'string'
+  ) {
+    throw new Error('The MediaPipe configuration response is invalid.');
+  }
+
+  const { mediaPipeWasmUrl, mediaPipeModelUrl } = configBody;
   const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
-  const vision = await FilesetResolver.forVisionTasks(FRONTEND_CONFIG.mediaPipeWasmUrl);
+  const vision = await FilesetResolver.forVisionTasks(mediaPipeWasmUrl);
   return PoseLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: FRONTEND_CONFIG.mediaPipeModelUrl, delegate: 'CPU' },
+    baseOptions: { modelAssetPath: mediaPipeModelUrl, delegate: 'CPU' },
     runningMode: mode,
     numPoses: 1,
   });

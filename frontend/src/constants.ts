@@ -2,8 +2,11 @@ import type { IconName } from '@/components/ui/icon';
 
 export const FRONTEND_CONFIG = {
   apiBaseUrl: process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') ?? '',
-  mediaPipeWasmUrl: process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_URL?.trim() ?? '',
-  mediaPipeModelUrl: process.env.NEXT_PUBLIC_MEDIAPIPE_MODEL_URL?.trim() ?? '',
+} as const;
+
+export const FRONTEND_ENV_KEYS = {
+  mediaPipeWasmUrl: 'NEXT_PUBLIC_MEDIAPIPE_WASM_URL',
+  mediaPipeModelUrl: 'NEXT_PUBLIC_MEDIAPIPE_MODEL_URL',
 } as const;
 
 export const STANCE_ANALYZER_CONFIG = {
