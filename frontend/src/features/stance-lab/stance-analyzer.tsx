@@ -2,202 +2,13 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon } from '@/components/ui/icon';
-import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { STANCE_ANALYZER_CONFIG } from '@/constants';
 import {
-  ARM_LANDMARK_INDICES,
-  STANCE_ANALYZER_CONFIG,
-  type BoxingSide,
-} from '@/constants';
-
-type Analysis = {
-  title: string;
-  summary: string;
-  metrics: string[];
-};
-
-type PunchType = 'JAB' | 'CROSS' | 'HOOK' | 'UPPERCUT' | 'UNKNOWN';
-
-type PunchEvent = {
-  type: PunchType;
-  side: BoxingSide;
-  time: number;
-  confidence: 'higher' | 'moderate';
-};
-
-function isVisible(landmark: NormalizedLandmark | undefined) {
-  return landmark !== undefined && (landmark.visibility ?? 1) >= STANCE_ANALYZER_CONFIG.minLandmarkVisibility;
-}
-
-function distance3d(a: NormalizedLandmark, b: NormalizedLandmark) {
-  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
-}
-
-function getAngle(a: NormalizedLandmark, b: NormalizedLandmark, c: NormalizedLandmark) {
-  const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
-  const degrees = Math.abs((radians * 180) / Math.PI);
-  return degrees > 180 ? 360 - degrees : degrees;
-}
-
-function classifyPosture(landmarks: NormalizedLandmark[]) {
-  if (![23, 24, 25, 26, 27, 28].every((index) => isVisible(landmarks[index]))) {
-    return 'Full-body posture unclear';
-  }
-  const leftKneeAngle = getAngle(landmarks[23], landmarks[25], landmarks[27]);
-  const rightKneeAngle = getAngle(landmarks[24], landmarks[26], landmarks[28]);
-  const averageKneeAngle = (leftKneeAngle + rightKneeAngle) / 2;
-
-  if (averageKneeAngle > 150) return 'Upright posture';
-  if (averageKneeAngle < 130) return 'Lowered posture';
-  return 'Bent-knee posture';
-}
-
-function getHandSnapshot(landmarks: NormalizedLandmark[], side: BoxingSide) {
-  const { shoulder, elbow, wrist } = ARM_LANDMARK_INDICES[side];
-  if (![0, shoulder, elbow, wrist].every((index) => isVisible(landmarks[index]))) return null;
-
-  const elbowAngle = getAngle(landmarks[shoulder], landmarks[elbow], landmarks[wrist]);
-  const shoulderWidth = Math.max(distance3d(landmarks[11], landmarks[12]), 0.08);
-  const handNearFace = distance3d(landmarks[wrist], landmarks[0]) / shoulderWidth < 1.25;
-  return { elbowAngle, handNearFace };
-}
-
-function findLeadSide(landmarks: NormalizedLandmark[]) {
-  if (![27, 28].every((index) => isVisible(landmarks[index]))) return null;
-  const leftDepth = landmarks[27].z ?? 0;
-  const rightDepth = landmarks[28].z ?? 0;
-  const shoulderWidth = distance3d(landmarks[11], landmarks[12]);
-  if (Math.abs(leftDepth - rightDepth) < Math.max(0.035, shoulderWidth * 0.08)) return null;
-  return leftDepth < rightDepth ? 'left' : 'right';
-}
-
-function getPunchEvents(
-  observations: { time: number; landmarks: NormalizedLandmark[] }[],
-): PunchEvent[] {
-  if (observations.length < 4) return [];
-  const events: PunchEvent[] = [];
-
-  for (const side of ['left', 'right'] as const) {
-    const { shoulder, elbow, wrist } = ARM_LANDMARK_INDICES[side];
-    const valid = observations.map(({ time, landmarks }) => {
-      const shoulderPoint = landmarks[shoulder];
-      const wristPoint = landmarks[wrist];
-      const elbowPoint = landmarks[elbow];
-      const face = landmarks[0];
-      const shoulderWidth = distance3d(landmarks[11], landmarks[12]);
-      const visible = [shoulderPoint, elbowPoint, wristPoint, face, landmarks[11], landmarks[12]]
-        .every(isVisible);
-
-      return {
-        time,
-        landmarks,
-        visible,
-        scale: Math.max(shoulderWidth, 0.08),
-        relative: {
-          x: wristPoint.x - shoulderPoint.x,
-          y: wristPoint.y - shoulderPoint.y,
-          z: (wristPoint.z ?? 0) - (shoulderPoint.z ?? 0),
-        },
-        faceDistance: distance3d(wristPoint, face),
-      };
-    });
-
-    let lastEventTime = -Infinity;
-    for (let start = 0; start < valid.length - 3; start += 1) {
-      const beginning = valid[start];
-      if (!beginning.visible || beginning.faceDistance > beginning.scale * 1.5) continue;
-
-      let peak = -1;
-      let peakDistance = 0;
-      for (let index = start + 1; index < valid.length; index += 1) {
-        const frame = valid[index];
-        if (frame.time - beginning.time > 0.9) break;
-        if (!frame.visible) continue;
-        const dx = (frame.relative.x - beginning.relative.x) / beginning.scale;
-        const dy = (frame.relative.y - beginning.relative.y) / beginning.scale;
-        const dz = (frame.relative.z - beginning.relative.z) / beginning.scale;
-        const displacement = Math.hypot(dx, dy, dz);
-        if (displacement > peakDistance) {
-          peakDistance = displacement;
-          peak = index;
-        }
-      }
-
-      if (peak < 0 || peakDistance < 0.65) continue;
-      const striking = valid[peak];
-      let recovered = false;
-      for (let index = peak + 1; index < valid.length; index += 1) {
-        const frame = valid[index];
-        if (frame.time - striking.time > 1.2) break;
-        const returnDistance = Math.hypot(
-          frame.relative.x - beginning.relative.x,
-          frame.relative.y - beginning.relative.y,
-          frame.relative.z - beginning.relative.z,
-        );
-        if (frame.visible && frame.faceDistance < frame.scale * 1.65 && returnDistance < beginning.scale * 0.85) {
-          recovered = true;
-          break;
-        }
-      }
-      if (!recovered) continue;
-
-      const dx = (striking.relative.x - beginning.relative.x) / beginning.scale;
-      const dy = (striking.relative.y - beginning.relative.y) / beginning.scale;
-      const dz = (striking.relative.z - beginning.relative.z) / beginning.scale;
-      const horizontalTravel = Math.hypot(dx, dz);
-      const startAngle = getAngle(
-        beginning.landmarks[shoulder],
-        beginning.landmarks[elbow],
-        beginning.landmarks[wrist],
-      );
-      const peakAngle = getAngle(
-        striking.landmarks[shoulder],
-        striking.landmarks[elbow],
-        striking.landmarks[wrist],
-      );
-      const shoulderTwistChange = Math.abs(
-        (striking.landmarks[11].z - striking.landmarks[12].z)
-          - (beginning.landmarks[11].z - beginning.landmarks[12].z),
-      );
-      const hipsVisible = isVisible(beginning.landmarks[23])
-        && isVisible(beginning.landmarks[24])
-        && isVisible(striking.landmarks[23])
-        && isVisible(striking.landmarks[24]);
-      const hipTwistChange = hipsVisible
-        ? Math.abs(
-          (striking.landmarks[23].z - striking.landmarks[24].z)
-            - (beginning.landmarks[23].z - beginning.landmarks[24].z),
-        )
-        : 0;
-      const torsoTurn = shoulderTwistChange + hipTwistChange * 0.5;
-      const extendsArm = peakAngle >= 145 && peakAngle - startAngle >= 10;
-
-      let type: PunchType = 'UNKNOWN';
-      if (-dy > Math.max(horizontalTravel * 0.9, 0.35) && peakAngle >= 65 && peakAngle <= 160) {
-        type = 'UPPERCUT';
-      } else if (extendsArm) {
-        const leadSide = findLeadSide(beginning.landmarks);
-        type = leadSide ? (side === leadSide ? 'JAB' : 'CROSS') : 'UNKNOWN';
-      } else if (horizontalTravel > Math.abs(dy) * 1.15 && peakAngle >= 75 && peakAngle <= 150) {
-        type = 'HOOK';
-      }
-
-      if (striking.time - lastEventTime >= 0.45) {
-        events.push({
-          type,
-          side,
-          time: striking.time,
-          confidence: peakDistance >= 0.9
-            && (type === 'JAB' || type === 'UPPERCUT' || torsoTurn >= 0.04)
-            ? 'higher'
-            : 'moderate',
-        });
-        lastEventTime = striking.time;
-      }
-    }
-  }
-
-  return events.sort((a, b) => a.time - b.time);
-}
+  analyzeImagePose,
+  analyzeVideoPoses,
+  type PoseAnalysis,
+  type PoseObservation,
+} from '@/utils/pose-analysis';
 
 async function initializeModel(mode: 'IMAGE' | 'VIDEO') {
   const configResponse = await fetch('/api/runtime-config', { cache: 'no-store' });
@@ -263,7 +74,7 @@ export function StanceAnalyzer() {
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [analysis, setAnalysis] = useState<PoseAnalysis | null>(null);
   const [error, setError] = useState('');
   const imageRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -344,36 +155,7 @@ export function StanceAnalyzer() {
     const landmarker = await initializeModel('IMAGE');
     try {
       const result = landmarker.detect(image);
-      if (result.landmarks.length === 0) {
-        setAnalysis({
-          title: 'No pose detected',
-          summary: 'I could not find a reliable body pose in this frame, so I cannot assess your stance or arm position. Try a brighter photo with your shoulders, hands, hips, and legs visible.',
-          metrics: [],
-        });
-        return;
-      }
-
-      const landmarks = result.landmarks[0];
-      const leftHand = getHandSnapshot(landmarks, 'left');
-      const rightHand = getHandSnapshot(landmarks, 'right');
-      const handReadout = (label: string, snapshot: ReturnType<typeof getHandSnapshot>) => snapshot
-        ? `${label} arm: ${Math.round(snapshot.elbowAngle)}° elbow; ${snapshot.handNearFace ? 'hand near face' : 'hand away from face'}`
-        : `${label} arm landmarks partly obscured`;
-      const handsNearFace = [leftHand, rightHand].filter((hand) => hand?.handNearFace).length;
-      const posture = classifyPosture(landmarks);
-
-      setAnalysis({
-        title: 'Boxing pose snapshot — punch UNKNOWN',
-        summary: `This still suggests ${posture.toLowerCase()}${handsNearFace === 2 ? ', with both hands held near the face' : handsNearFace === 1 ? ', with one hand near the face' : ', with neither hand clearly near the face'}. A photo has no movement direction or recovery phase, so it cannot reliably distinguish a jab, cross, hook, or uppercut. Treat this as a position check, not a punch prediction.`,
-        metrics: [
-          '1 pose analyzed · single-frame assessment',
-          handReadout('Left', leftHand),
-          handReadout('Right', rightHand),
-          [23, 25, 27, 24, 26, 28].every((index) => isVisible(landmarks[index]))
-            ? `Knee angles: left ${Math.round(getAngle(landmarks[23], landmarks[25], landmarks[27]))}° · right ${Math.round(getAngle(landmarks[24], landmarks[26], landmarks[28]))}°`
-            : 'Leg landmarks partly obscured; lower-body estimate is limited',
-        ],
-      });
+      setAnalysis(analyzeImagePose(result.landmarks[0]));
     } finally {
       landmarker.close();
     }
@@ -385,7 +167,7 @@ export function StanceAnalyzer() {
     if (video.duration > STANCE_ANALYZER_CONFIG.maxVideoDurationSeconds) throw new Error('Choose a clip that is 2 minutes or shorter.');
 
     const total = Math.ceil((video.duration * 1000) / STANCE_ANALYZER_CONFIG.sampleIntervalMs);
-    const observations: { time: number; landmarks: NormalizedLandmark[] }[] = [];
+    const observations: PoseObservation[] = [];
     const landmarker = await initializeModel('VIDEO');
 
     try {
@@ -403,38 +185,7 @@ export function StanceAnalyzer() {
       landmarker.close();
     }
 
-    if (observations.length < 4) {
-      setAnalysis({
-        title: 'Not enough pose information',
-        summary: 'There were too few usable pose samples to follow a complete movement. Use a brighter clip with your face, shoulders, elbows, and wrists visible throughout, and keep the camera steady.',
-        metrics: [`${observations.length} samples with a visible pose · at least 4 needed`],
-      });
-      return;
-    }
-
-    const events = getPunchEvents(observations);
-    const punchCounts = events.reduce<Record<PunchType, number>>((counts, event) => {
-      counts[event.type] += 1;
-      return counts;
-    }, { JAB: 0, CROSS: 0, HOOK: 0, UPPERCUT: 0, UNKNOWN: 0 });
-    const detectedPunches = events.filter((event) => event.type !== 'UNKNOWN').length;
-    const punchSummary = detectedPunches > 0
-      ? `I found ${detectedPunches} punch-like movement${detectedPunches === 1 ? '' : 's'} with a visible extension or arc and a return toward guard. The strongest labels are ${events.filter((event) => event.type !== 'UNKNOWN').map((event) => `${event.type.toLowerCase()} (${event.side}, ${event.confidence} confidence)`).join(', ')}. These are pose-based estimates, not a trained boxing classifier.`
-      : punchCounts.UNKNOWN > 0
-        ? `I found ${punchCounts.UNKNOWN} arm movement${punchCounts.UNKNOWN === 1 ? '' : 's'} with punch-like travel and recovery, but the available pose does not support a reliable jab, cross, hook, or uppercut label. They are marked UNKNOWN rather than guessed.`
-        : 'No complete punch sequence met the movement, visibility, and recovery checks. You may be holding guard, moving outside the camera plane, or punching too quickly for the sampled frames; this does not prove that no punches occurred.';
-
-    setAnalysis({
-      title: detectedPunches > 0 ? `${detectedPunches} punch-like movement${detectedPunches === 1 ? '' : 's'} detected` : 'No confident punch detected',
-      summary: `${punchSummary} Punch labels require several consecutive visible samples and a return toward the starting hand position; uncertain straight punches remain UNKNOWN when lead/rear stance cannot be inferred.`,
-      metrics: [
-        `${observations.length} pose samples analyzed at about ${Math.round(1000 / STANCE_ANALYZER_CONFIG.sampleIntervalMs)} frames per second`,
-        `Jab ${punchCounts.JAB} · Cross ${punchCounts.CROSS} · Hook ${punchCounts.HOOK} · Uppercut ${punchCounts.UPPERCUT}`,
-        `Unclassified punch-like sequences: ${punchCounts.UNKNOWN}`,
-        `${events.filter((event) => event.confidence === 'higher').length} higher-confidence · ${events.filter((event) => event.confidence === 'moderate').length} moderate-confidence detections`,
-        'Detection checks wrist travel, elbow angle, landmark visibility, and recovery toward guard',
-      ],
-    });
+    setAnalysis(analyzeVideoPoses(observations, STANCE_ANALYZER_CONFIG.sampleIntervalMs));
   }
 
   async function handleAnalyze() {
@@ -549,7 +300,7 @@ export function StanceAnalyzer() {
             <div className="stance-empty-result">
               <span className="stance-empty-lines" aria-hidden="true"><i /><i /><i /></span>
               <h2>Your readout will land here.</h2>
-              <p>Upload a clear photo for a pose snapshot or a video to check for jab, cross, hook, and uppercut-like movement.</p>
+              <p>Upload a clear photo for a pose snapshot or a video to estimate jabs, crosses, head and body hooks, and uppercut-like movement.</p>
             </div>
           )}
         </section>

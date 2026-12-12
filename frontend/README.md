@@ -28,6 +28,9 @@ helpers, but those API endpoints still need to be implemented in the backend.
 from users; do not put credentials in them. The stance analyzer reads the
 MediaPipe URLs from a no-cache runtime config route, which reloads the root
 `.env` during development.
+Pose landmark interpretation and boxing readout generation are reusable exports
+in `src/utils/pose-analysis.ts`; the stance analyzer component handles media
+selection and MediaPipe sampling, then delegates pose analysis to that module.
 Dashboard metrics, athlete details, and academy lessons are illustrative
 starter content until they are connected to persistent API data.
 

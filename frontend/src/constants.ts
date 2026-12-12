@@ -12,7 +12,7 @@ export const FRONTEND_ENV_KEYS = {
 export const STANCE_ANALYZER_CONFIG = {
   maxFileSizeBytes: 100 * 1024 * 1024,
   maxVideoDurationSeconds: 120,
-  sampleIntervalMs: 120,
+  sampleIntervalMs: 60,
   minLandmarkVisibility: 0.5,
 } as const;
 
