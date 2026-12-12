@@ -38,6 +38,7 @@ export const DASHBOARD_NAV_ITEMS: { href: string; label: string; icon: IconName 
   { href: '/academy', label: 'Academy', icon: 'book' },
   { href: '/ai-coach', label: 'AI Coach', icon: 'sparkles' },
   { href: '/stance-lab', label: 'Stance Lab', icon: 'activity' },
+  { href: '/timer', label: 'Round Timer', icon: 'timer' },
   { href: '/progress', label: 'Progress', icon: 'chart' },
 ];
 
